@@ -2,7 +2,7 @@ import "server-only";
 import { notFound } from "next/navigation";
 import { LIVE_SELECT, toIncubatorLive } from "@/lib/instrumentation";
 import { getSession } from "@/lib/session";
-import type { Alarm } from "@/lib/types";
+import type { Alarm, IncubatorShare } from "@/lib/types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -34,4 +34,17 @@ export async function getIncubatorAlarms(id: string) {
       .limit(10),
   ]);
   return { active: (active.data ?? []) as Alarm[], recent: (recent.data ?? []) as Alarm[] };
+}
+
+/** Links de visitante ativos (não desativados e dentro da validade). */
+export async function getIncubatorShares(id: string) {
+  const { supabase } = await getSession();
+  const { data } = await supabase
+    .from("incubator_shares")
+    .select("id, incubator_id, token, label, expires_at, revoked_at, last_viewed_at, view_count, created_at")
+    .eq("incubator_id", id)
+    .is("revoked_at", null)
+    .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
+    .order("created_at", { ascending: false });
+  return (data ?? []) as IncubatorShare[];
 }

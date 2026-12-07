@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseEnv, isSupabaseConfigured } from "@/lib/env";
 
 /** Rotas acessíveis sem login. */
-const PUBLIC_PATHS = ["/", "/login", "/cadastro", "/recuperar-senha", "/auth", "/configuracao"];
+const PUBLIC_PATHS = ["/", "/ver", "/login", "/cadastro", "/recuperar-senha", "/auth", "/configuracao"];
 /** Rotas de autenticação que um usuário já logado não precisa ver. */
 const GUEST_ONLY_PATHS = ["/login", "/cadastro", "/recuperar-senha"];
 

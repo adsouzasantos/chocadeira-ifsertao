@@ -112,3 +112,45 @@ export interface IncubatorLive extends Incubator {
   device: Device | null;
   settings: AlarmSettings | null;
 }
+
+/** Link de visitante (somente leitura) de uma chocadeira. */
+export interface IncubatorShare {
+  id: string;
+  incubator_id: string;
+  token: string;
+  label: string | null;
+  expires_at: string | null;
+  revoked_at: string | null;
+  last_viewed_at: string | null;
+  view_count: number;
+  created_at: string;
+}
+
+/** O que o visitante recebe de public.shared_incubator(): só campos liberados. */
+export interface SharedIncubator {
+  server_time: string;
+  share: { label: string | null; expires_at: string | null };
+  incubator: { name: string; model: string | null; egg_capacity: number | null };
+  device: Pick<
+    Device,
+    | "online"
+    | "last_seen_at"
+    | "offline_since"
+    | "last_measured_at"
+    | "last_temperature_c"
+    | "last_humidity_pct"
+    | "last_water_level_pct"
+    | "last_rssi"
+    | "last_mains_power"
+  > | null;
+  settings: Pick<
+    AlarmSettings,
+    "temp_min_c" | "temp_max_c" | "humidity_min_pct" | "humidity_max_pct" | "water_min_pct" | "offline_timeout_s"
+  > | null;
+  alarms: Array<
+    Pick<
+      Alarm,
+      "id" | "type" | "severity" | "message" | "trigger_value" | "threshold" | "peak_value" | "started_at" | "acknowledged_at"
+    >
+  >;
+}

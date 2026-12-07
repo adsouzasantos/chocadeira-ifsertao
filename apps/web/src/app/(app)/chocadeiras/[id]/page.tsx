@@ -1,7 +1,8 @@
-import { ArrowLeft, Cpu, History, LineChart, Pencil, SlidersHorizontal } from "lucide-react";
+import { ArrowLeft, Cpu, History, LineChart, Pencil, Share2, SlidersHorizontal } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DeleteIncubator } from "@/components/incubators/delete-incubator";
+import { ShareCard } from "@/components/incubators/share-card";
 import { AlarmItem } from "@/components/instrumentation/alarm-list";
 import { HistoryCharts } from "@/components/instrumentation/history-charts";
 import { LivePanel } from "@/components/instrumentation/live-panel";
@@ -11,7 +12,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { formatTemp, num } from "@/lib/instrumentation";
 import { formatDate } from "@/lib/utils";
 import { deleteIncubator } from "../actions";
-import { getIncubator, getIncubatorAlarms } from "./data";
+import { getIncubator, getIncubatorAlarms, getIncubatorShares } from "./data";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { incubator } = await getIncubator((await params).id);
@@ -36,7 +37,11 @@ export default async function ChocadeiraPage({
 }) {
   const { id } = await params;
   const { salvo, limites } = await searchParams;
-  const [{ incubator, role, canEdit }, alarms] = await Promise.all([getIncubator(id), getIncubatorAlarms(id)]);
+  const [{ incubator, role, canEdit }, alarms, shares] = await Promise.all([
+    getIncubator(id),
+    getIncubatorAlarms(id),
+    getIncubatorShares(id),
+  ]);
   const s = incubator.settings;
   // A data/hora "agora" é fixada na renderização do servidor; o painel ao vivo atualiza no navegador
   const renderedAt = Date.now();
@@ -56,6 +61,10 @@ export default async function ChocadeiraPage({
         </div>
         {canEdit && (
           <div className="flex flex-wrap gap-2">
+            <ButtonLink href="#compartilhar" size="sm">
+              <Share2 aria-hidden className="size-4" />
+              Compartilhar
+            </ButtonLink>
             <ButtonLink href={`/chocadeiras/${id}/limites`} variant="secondary" size="sm">
               <SlidersHorizontal aria-hidden className="size-4" />
               Limites de alarme
@@ -138,6 +147,8 @@ export default async function ChocadeiraPage({
           </CardBody>
         </Card>
       </div>
+
+      {canEdit && <ShareCard incubatorId={incubator.id} incubatorName={incubator.name} shares={shares} />}
 
       {role === "owner" && (
         <div className="mt-8 border-t border-border pt-6">

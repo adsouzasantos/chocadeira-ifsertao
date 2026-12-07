@@ -193,7 +193,19 @@ function buildOption(
   };
 }
 
-export function HistoryCharts({ incubatorId, settings }: { incubatorId: string; settings: AlarmSettings | null }) {
+/**
+ * Gráficos do histórico. Com `shareToken`, lê pelo link de visitante
+ * (public.shared_incubator_history), sem login e limitado a 31 dias.
+ */
+export function HistoryCharts({
+  incubatorId,
+  settings,
+  shareToken,
+}: {
+  incubatorId: string;
+  settings: Pick<AlarmSettings, "temp_min_c" | "temp_max_c" | "humidity_min_pct" | "humidity_max_pct" | "water_min_pct"> | null;
+  shareToken?: string;
+}) {
   const [range, setRange] = useState<RangeKey>("24h");
   const [custom, setCustom] = useState(() => ({
     from: toLocalInput(Date.now() - 48 * 3_600_000),
@@ -212,6 +224,23 @@ export function HistoryCharts({ incubatorId, settings }: { incubatorId: string; 
       const supabase = createClient();
       const fromIso = new Date(from).toISOString();
       const toIso = new Date(to).toISOString();
+      if (shareToken) {
+        const { data, error: err } = await supabase.rpc("shared_incubator_history", {
+          p_token: shareToken,
+          p_from: fromIso,
+          p_to: toIso,
+          p_points: POINTS,
+        });
+        const shared = data as { series: SeriesPoint[]; alarms: AlarmSpan[] } | null;
+        if (err || !shared) setError("Não foi possível carregar o histórico. O link pode ter sido desativado.");
+        else {
+          setPoints(shared.series ?? []);
+          setAlarms(shared.alarms ?? []);
+          setWindow({ from, to });
+        }
+        setLoading(false);
+        return;
+      }
       const [series, al] = await Promise.all([
         supabase.rpc("telemetry_series", {
           p_incubator_id: incubatorId,
@@ -234,7 +263,7 @@ export function HistoryCharts({ incubatorId, settings }: { incubatorId: string; 
       }
       setLoading(false);
     },
-    [incubatorId],
+    [incubatorId, shareToken],
   );
 
   // Intervalos relativos ("últimas N horas") são atualizados a cada minuto
@@ -254,8 +283,8 @@ export function HistoryCharts({ incubatorId, settings }: { incubatorId: string; 
       ? "Informe início e fim."
       : customFrom >= customTo
         ? "O início deve ser anterior ao fim."
-        : customTo - customFrom > 92 * 24 * 3_600_000
-          ? "Selecione no máximo 92 dias."
+        : customTo - customFrom > (shareToken ? 31 : 92) * 24 * 3_600_000
+          ? `Selecione no máximo ${shareToken ? 31 : 92} dias.`
           : null;
 
   const specs: SeriesSpec[] = useMemo(
