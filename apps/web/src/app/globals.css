@@ -1,9 +1,13 @@
 @import "tailwindcss";
 
 /*
- * Design tokens da identidade visual IFSertãoPB
+ * Design tokens da identidade visual ChocaBeca (projeto de extensão IFSertãoPB)
  * ------------------------------------------------------------------
- * Cores institucionais obrigatórias:
+ * Verde do logotipo ChocaBeca: #00A859 (logo-500), usado só em formas e
+ * ilustrações (não em texto pequeno). Verde-claro das ondas: leaf-*.
+ * Fontes: Nunito (arredondada, como o logotipo) e Caveat (frases manuscritas).
+ *
+ * Cores institucionais:
  *   Verde    #018D3E  (brand-500)  identidade, navegação, destaques
  *   Creme    #FDF7E6  (cream-100)  fundo predominante
  *   Vermelho #E71506  (alert-500)  alarmes e situações de risco
@@ -31,6 +35,14 @@
   --color-brand-700: #016b2f;
   --color-brand-800: #015425;
   --color-brand-900: #013d1b;
+
+  --color-logo-500: #00a859;
+
+  --color-leaf-50: #f1f8e6;
+  --color-leaf-100: #e2f0cc;
+  --color-leaf-200: #c9e5a6;
+  --color-leaf-300: #a8d47a;
+  --color-leaf-400: #8cc867;
 
   --color-cream-50: #fffdf8;
   --color-cream-100: #fdf7e6;
@@ -80,9 +92,10 @@
   --color-series-humidity: #1d6fa5;
   --color-series-water: #b2650a;
 
-  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: var(--font-nunito), "Nunito", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-script: var(--font-caveat), "Caveat", "Segoe Script", cursive;
 
-  --radius-card: 0.875rem;
+  --radius-card: 1rem;
 }
 
 @layer base {
@@ -104,5 +117,11 @@
 
   ::selection {
     background-color: var(--color-brand-100);
+  }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.01em;
   }
 }

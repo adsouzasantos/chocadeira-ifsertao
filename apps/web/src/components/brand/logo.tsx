@@ -1,50 +1,61 @@
 import { cn } from "@/lib/utils";
+import { HEN_PATH, HEN_VIEWBOX } from "./hen-path";
 
-/**
- * Símbolo da plataforma: um ovo com a linha de leitura de um sensor.
- * Desenho próprio do projeto. O logotipo oficial do IFSertãoPB deve ser
- * aplicado conforme o manual de identidade visual da instituição.
- */
-export function LogoMark({ className }: { className?: string }) {
+/** Nome completo do projeto de extensão, usado em todo o site. */
+export const PROJECT_NAME =
+  "Chocadeira Automatizada: Tecnologia Social no Fortalecimento da Avicultura Familiar no Semiárido";
+export const PROJECT_SHORT = "Chocadeira Automatizada";
+export const INSTITUTION = "IFSertãoPB";
+
+/** Logotipo ChocaBeca completo (galinha sobre o nome), em vetor. */
+export function BrandLogo({ className, priority = false }: { className?: string; priority?: boolean }) {
   return (
-    <svg viewBox="0 0 32 32" aria-hidden className={cn("size-8", className)}>
-      <path
-        d="M16 3C10.2 3 6 11.4 6 18.2 6 24.3 10.4 29 16 29s10-4.7 10-10.8C26 11.4 21.8 3 16 3Z"
-        fill="currentColor"
-        opacity="0.18"
-      />
-      <path
-        d="M16 3C10.2 3 6 11.4 6 18.2 6 24.3 10.4 29 16 29s10-4.7 10-10.8C26 11.4 21.8 3 16 3Z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-      />
-      <path
-        d="M8.5 19h4l2-4.5 3 8 2-3.5h4"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src="/brand/chocabeca.svg"
+      alt="ChocaBeca"
+      width={1863}
+      height={1582}
+      fetchPriority={priority ? "high" : undefined}
+      className={cn("h-auto select-none", className ?? "w-40")}
+      draggable={false}
+    />
+  );
+}
+
+/** Silhueta da galinha do logotipo, na cor do texto (currentColor). */
+export function HenMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox={HEN_VIEWBOX} aria-hidden className={cn("h-6 w-auto", className)}>
+      <path d={HEN_PATH} fill="currentColor" fillRule="evenodd" />
     </svg>
   );
 }
 
+/**
+ * Assinatura horizontal: logotipo + nome do projeto de extensão.
+ * `inverted` para fundos verdes; `compact` mostra só a galinha e o nome da marca.
+ */
 export function Logo({ inverted = false, compact = false }: { inverted?: boolean; compact?: boolean }) {
+  if (compact) {
+    return (
+      <span className={cn("flex items-center gap-2", inverted ? "text-white" : "text-brand-700")}>
+        <HenMark className="h-6" />
+        <span className="text-lg leading-none font-extrabold">ChocaBeca</span>
+      </span>
+    );
+  }
   return (
-    <span className={cn("flex items-center gap-2.5", inverted ? "text-white" : "text-brand-700")}>
-      <LogoMark />
-      {!compact && (
-        <span className="leading-tight">
-          <span className={cn("block text-[0.95rem] font-semibold", inverted ? "text-white" : "text-text")}>
-            Chocadeira Inteligente
-          </span>
-          <span className={cn("block text-xs", inverted ? "text-brand-100" : "text-text-muted")}>
-            IFSertãoPB · Extensão
-          </span>
+    <span className="flex items-center gap-3">
+      <BrandLogo className="w-16 shrink-0" />
+      <span className="leading-tight">
+        <span className={cn("block text-[0.95rem] font-bold", inverted ? "text-white" : "text-text")}>
+          {PROJECT_SHORT}
         </span>
-      )}
+        <span className={cn("block text-xs", inverted ? "text-brand-100" : "text-text-muted")}>
+          Projeto de extensão · {INSTITUTION}
+        </span>
+      </span>
     </span>
   );
 }

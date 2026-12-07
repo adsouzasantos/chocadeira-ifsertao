@@ -7,9 +7,7 @@
  */
 #pragma once
 
-// ---------- Wi-Fi do local da chocadeira ----------
-#define WIFI_SSID "nome-da-rede"
-#define WIFI_PASS "senha-do-wifi"
+// O Wi-Fi não fica aqui: ele é configurado pelo celular (rede "Chocadeira-XXXX").
 
 // ---------- Broker MQTT (EMQX Serverless) ----------
 // "Address" na página Deployment Overview; porta MQTT over TLS: 8883

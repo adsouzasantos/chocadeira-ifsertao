@@ -14,6 +14,19 @@ analógico com o Wi-Fi ligado.
 Há duas versões do mesmo firmware: `ChocadeiraMQTT` (Arduino IDE, senhas em `segredos.h`) e `ChocadeiraCloud`
 (Arduino Cloud Editor, senhas na aba **Secret**).
 
+## Wi-Fi pelo celular
+
+A senha do Wi-Fi não fica no código. Na primeira vez que a placa liga (ou quando a rede salva some por mais de
+10 minutos), ela cria a rede **Chocadeira-XXXX**, com os 4 últimos caracteres do código do dispositivo:
+
+1. No celular, conecte na rede **Chocadeira-XXXX**. A página de configuração abre sozinha (se não abrir, acesse
+   `192.168.4.1` no navegador).
+2. Toque em **Configure WiFi**, escolha a rede do local (precisa ser de 2,4 GHz) e digite a senha.
+3. Toque em **Save**. A placa conecta e a rede Chocadeira-XXXX desaparece. O Wi-Fi fica salvo, mesmo sem energia.
+
+Para trocar de rede: segure o botão **BOOT** da placa por 5 segundos (dois bipes) e repita os passos.
+Biblioteca necessária: **WiFiManager** (tzapu).
+
 ## Código do dispositivo
 
 Cada ESP32 tem um código único no `DEVICE_KEY` (por exemplo `chc-b8715a7e52fd`). Grave o mesmo código numa etiqueta
@@ -23,8 +36,8 @@ O código aparece no Monitor Serial quando a placa liga.
 ## Gravação
 
 1. Arduino IDE com a placa **esp32 (Espressif)** e as bibliotecas **DHT sensor library** (Adafruit),
-   **Adafruit Unified Sensor** e **MQTT** (Joël Gähwiler).
-2. Na pasta `ChocadeiraMQTT`, copie `segredos.exemplo.h` para `segredos.h` e preencha Wi-Fi, endereço do broker,
+   **Adafruit Unified Sensor**, **MQTT** (Joël Gähwiler) e **WiFiManager** (tzapu).
+2. Na pasta `ChocadeiraMQTT`, copie `segredos.exemplo.h` para `segredos.h` e preencha o endereço do broker,
    código do dispositivo, senha e certificado. O `segredos.h` não vai para o GitHub.
 3. Abra `ChocadeiraMQTT.ino`, selecione **ESP32 Dev Module** e a porta COM e clique em **Carregar**.
 4. Monitor Serial em 115200.

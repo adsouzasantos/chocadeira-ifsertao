@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { signOut } from "@/app/(auth)/actions";
-import { Logo } from "@/components/brand/logo";
+import { BrandLogo, HenMark, INSTITUTION, PROJECT_SHORT } from "@/components/brand/logo";
 import { ALARM_COUNT_EVENT } from "@/components/instrumentation/alarm-watcher";
 import { cn } from "@/lib/utils";
 import { mainNav, secondaryNav, type NavItem } from "./nav-items";
@@ -47,8 +47,12 @@ function NavContent({ userName, userEmail }: { userName: string; userEmail: stri
 
   return (
     <div className="flex h-full flex-col">
-      <div className="px-5 pt-6 pr-14 pb-8 lg:pr-5">
-        <Logo inverted />
+      <div className="px-5 pt-6 pr-14 pb-7 lg:pr-5">
+        <Link href="/" aria-label="ChocaBeca, página inicial" className="block w-fit">
+          <BrandLogo className="w-32" />
+        </Link>
+        <p className="mt-3 text-sm leading-tight font-bold text-white">{PROJECT_SHORT}</p>
+        <p className="text-xs text-brand-100">Projeto de extensão · {INSTITUTION}</p>
       </div>
       <nav aria-label="Navegação principal" className="flex-1 space-y-1 px-3">
         {mainNav.map((item) => (
@@ -101,8 +105,11 @@ export function Sidebar({ userName, userEmail }: { userName: string; userEmail: 
     <>
       {/* Barra superior (celular e tablet) */}
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between bg-nav px-4 lg:hidden">
-        <Logo inverted compact />
-        <span className="text-sm font-semibold text-white">Chocadeira Inteligente</span>
+        <Link href="/painel" className="flex items-center gap-2 text-white" aria-label="ChocaBeca, painel">
+          <HenMark className="h-6" />
+          <span className="text-lg leading-none font-extrabold">ChocaBeca</span>
+        </Link>
+        <span className="hidden text-xs text-brand-100 sm:block">Projeto de extensão · {INSTITUTION}</span>
         <button
           type="button"
           onClick={() => setOpen(true)}

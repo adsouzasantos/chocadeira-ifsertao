@@ -3,12 +3,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseEnv, isSupabaseConfigured } from "@/lib/env";
 
 /** Rotas acessíveis sem login. */
-const PUBLIC_PATHS = ["/login", "/cadastro", "/recuperar-senha", "/auth", "/configuracao"];
+const PUBLIC_PATHS = ["/", "/login", "/cadastro", "/recuperar-senha", "/auth", "/configuracao"];
 /** Rotas de autenticação que um usuário já logado não precisa ver. */
 const GUEST_ONLY_PATHS = ["/login", "/cadastro", "/recuperar-senha"];
 
 const matches = (pathname: string, paths: string[]) =>
-  paths.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  paths.some((p) => pathname === p || (p !== "/" && pathname.startsWith(`${p}/`)));
 
 /**
  * Renova a sessão do Supabase a cada requisição e protege as rotas internas.

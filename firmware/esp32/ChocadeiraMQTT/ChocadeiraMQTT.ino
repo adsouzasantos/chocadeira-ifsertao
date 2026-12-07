@@ -1,12 +1,15 @@
 /*
  * Chocadeira Inteligente IFSertãoPB: firmware de instrumentação (ESP32 real)
- *
- * Baseado no firmware de teste com Blynk, mantendo o mesmo hardware e a mesma
- * calibração. As leituras agora vão por MQTT para a plataforma web.
+ * Versão para a Arduino IDE (dados da placa em segredos.h).
  *
  *   DHT21 (AM2301)        GPIO 15  temperatura e umidade
  *   Sensor de nível       GPIO 34  analógico, calibração em 3 pontos
  *   Buzzer ativo          GPIO 23  HIGH = ligado
+ *   Botão BOOT da placa   GPIO 0   segurar 5 s = configurar o Wi-Fi de novo
+ *
+ * Wi-Fi: configurado pelo celular, sem gravar senha no código. Sem rede salva
+ * (ou se a rede salva sumir), a placa cria a rede "Chocadeira-XXXX"; conecte o
+ * celular nela, escolha a rede da casa e digite a senha. Fica salvo na placa.
  *
  * Funções locais, que não dependem da internet:
  *   - buzzer quando a água fica baixa (liga em 20%, desliga em 23%) ou quando
@@ -17,22 +20,25 @@
  * Bibliotecas (Gerenciador de Bibliotecas da Arduino IDE):
  *   - "DHT sensor library" (Adafruit) e "Adafruit Unified Sensor"
  *   - "MQTT" (Joël Gähwiler)
+ *   - "WiFiManager" (tzapu)
  */
 #include <DHT.h>
 #include <MQTT.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
+#include <WiFiManager.h>
 #include <time.h>
 
-#include "segredos.h"  // Wi-Fi, broker, código do dispositivo e senha (não vai para o GitHub)
+#include "segredos.h"  // broker, código do dispositivo, senha e certificado (não vai para o GitHub)
 
-const char* FW_VERSION = "1.2.0";
+const char* FW_VERSION = "1.3.0";
 
 // ---------- Pinos ----------
 #define DHT_PIN 15
 #define DHTTYPE DHT21
 #define WATER_PIN 34
 #define BUZZER_PIN 23
+#define BOOT_PIN 0  // botão BOOT da placa
 
 // ---------- Tempos ----------
 const uint32_t LEITURA_MS = 2000;      // leitura local dos sensores (mínimo para o DHT21)
@@ -42,6 +48,12 @@ const float VARIACAO_TEMP_C = 0.2;     // mudanças que antecipam o envio
 const float VARIACAO_UMID_PCT = 1.0;
 const float VARIACAO_AGUA_PCT = 3.0;
 const uint32_t DHT_VALIDADE_MS = 10000;  // leitura do DHT mais antiga que isso é tratada como falha
+
+// ---------- Configuração do Wi-Fi pelo celular ----------
+const uint32_t BOTAO_WIFI_MS = 5000;         // segurar o BOOT por 5 s abre a configuração
+const uint32_t PORTAL_TEMPO_S = 300;         // configuração aberta por 5 min (quando já há rede salva)
+const uint32_t REABRIR_PORTAL_MS = 600000;   // sem Wi-Fi por 10 min: reabre a configuração sozinha
+const uint32_t NOVA_TENTATIVA_WIFI_MS = 30000;
 
 // ---------- Ajuste fino (calibração) ----------
 // Compare com um termômetro de referência no mesmo ponto e informe a diferença.
@@ -63,7 +75,13 @@ const float TEMP_MAX_LOCAL = 38.5;   // o buzzer só avisa situações graves
 const uint32_t TEMP_ATRASO_MS = 120000;  // fora da faixa por 2 min (evita alarme ao abrir a porta)
 
 DHT dht(DHT_PIN, DHTTYPE);
+WiFiManager wm;
 WiFiClientSecure net;
+char nomeRedeConfig[32];        // "Chocadeira-XXXX" (fim do código do dispositivo)
+char textoPortal[320];
+WiFiManagerParameter* infoPortal;
+uint32_t semWifiDesde = 0;
+uint32_t botaoDesde = 0;
 MQTTClient mqtt(768);
 
 char topicTelemetry[96];
@@ -172,14 +190,81 @@ void mostrarNoSerial() {
 
 bool relogioSincronizado() { return time(nullptr) > 1700000000; }
 
+// Abre a rede "Chocadeira-XXXX" para configurar o Wi-Fi pelo celular (não bloqueia)
+void abrirConfiguracaoWifi(uint32_t tempoLimiteS) {
+  if (wm.getConfigPortalActive()) return;
+  Serial.printf("Configuracao do Wi-Fi aberta: conecte o celular na rede \"%s\".\n", nomeRedeConfig);
+  wm.setConfigPortalTimeout(tempoLimiteS);
+  wm.startConfigPortal(nomeRedeConfig);
+  for (int i = 0; i < 2; i++) {  // dois bipes curtos
+    digitalWrite(BUZZER_PIN, HIGH); delay(120);
+    digitalWrite(BUZZER_PIN, LOW);  delay(120);
+  }
+}
+
+void iniciarWifi() {
+  const char* sufixo = strlen(DEVICE_KEY) > 4 ? DEVICE_KEY + strlen(DEVICE_KEY) - 4 : DEVICE_KEY;
+  snprintf(nomeRedeConfig, sizeof(nomeRedeConfig), "Chocadeira-%s", sufixo);
+  snprintf(textoPortal, sizeof(textoPortal),
+           "<p>Codigo desta chocadeira: <b>%s</b></p>"
+           "<p>Escolha a rede Wi-Fi do local (precisa ser de 2,4 GHz) e digite a senha.</p>",
+           DEVICE_KEY);
+  infoPortal = new WiFiManagerParameter(textoPortal);
+
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+  wm.setTitle("Chocadeira Inteligente");
+  wm.addParameter(infoPortal);
+  std::vector<const char*> menu = {"wifi"};
+  wm.setMenu(menu);
+  wm.setConfigPortalBlocking(false);
+  wm.setConnectTimeout(20);
+  wm.setSaveConfigCallback([]() { Serial.println("Wi-Fi configurado pelo celular e salvo."); });
+
+  // Sem rede salva: a configuração fica aberta até alguém configurar
+  bool temRede = wm.getWiFiIsSaved();
+  wm.setConfigPortalTimeout(temRede ? PORTAL_TEMPO_S : 0);
+  Serial.println(temRede ? "Conectando ao Wi-Fi salvo..." : "Nenhum Wi-Fi salvo.");
+  if (wm.autoConnect(nomeRedeConfig)) {
+    Serial.printf("Wi-Fi conectado: %s\n", WiFi.SSID().c_str());
+  } else {
+    Serial.printf("Configuracao do Wi-Fi aberta: conecte o celular na rede \"%s\".\n", nomeRedeConfig);
+  }
+}
+
 // Não bloqueia: o buzzer e as leituras continuam funcionando sem internet
 void manterWifi() {
-  if (WiFi.status() == WL_CONNECTED) return;
-  if (ultimaTentativaWifi != 0 && millis() - ultimaTentativaWifi < 15000) return;
-  ultimaTentativaWifi = millis();
-  Serial.printf("Conectando ao Wi-Fi \"%s\"...\n", WIFI_SSID);
-  WiFi.disconnect();
-  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  wm.process();
+
+  // Botão BOOT segurado por 5 s: configurar o Wi-Fi de novo
+  if (digitalRead(BOOT_PIN) == LOW) {
+    if (botaoDesde == 0) botaoDesde = millis();
+    if (millis() - botaoDesde >= BOTAO_WIFI_MS) {
+      botaoDesde = 0;
+      abrirConfiguracaoWifi(PORTAL_TEMPO_S);
+    }
+  } else {
+    botaoDesde = 0;
+  }
+
+  if (WiFi.status() == WL_CONNECTED) {
+    semWifiDesde = 0;
+    return;
+  }
+  if (semWifiDesde == 0) semWifiDesde = millis();
+  if (wm.getConfigPortalActive()) return;
+
+  // Rede salva fora do ar: tenta de novo a cada 30 s e, após 10 min, reabre a configuração
+  if (millis() - semWifiDesde >= REABRIR_PORTAL_MS) {
+    semWifiDesde = millis();
+    abrirConfiguracaoWifi(PORTAL_TEMPO_S);
+    return;
+  }
+  if (ultimaTentativaWifi == 0 || millis() - ultimaTentativaWifi >= NOVA_TENTATIVA_WIFI_MS) {
+    ultimaTentativaWifi = millis();
+    Serial.println("Tentando reconectar ao Wi-Fi salvo...");
+    WiFi.begin();
+  }
 }
 
 void manterMqtt() {
@@ -279,9 +364,8 @@ void setup() {
   snprintf(topicTelemetry, sizeof(topicTelemetry), "chocadeira/v1/%s/telemetry", DEVICE_KEY);
   snprintf(topicStatus, sizeof(topicStatus), "chocadeira/v1/%s/status", DEVICE_KEY);
 
-  WiFi.mode(WIFI_STA);
-  WiFi.setAutoReconnect(true);
-  manterWifi();
+  pinMode(BOOT_PIN, INPUT_PULLUP);
+  iniciarWifi();
   configTime(0, 0, "pool.ntp.org", "time.google.com");  // horário em UTC
 
   if (strlen(CA_CERT) > 100) {
