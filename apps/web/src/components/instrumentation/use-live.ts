@@ -5,12 +5,12 @@ import { LIVE_SELECT, toIncubatorLive } from "@/lib/instrumentation";
 import { createClient } from "@/lib/supabase/client";
 import type { Alarm, IncubatorLive } from "@/lib/types";
 
-const POLL_MS = 15_000;
+const POLL_MS = 5_000;
 
 /**
  * Mantém chocadeiras, dispositivos e alarmes ativos atualizados sem recarregar
  * a página: assina o Supabase Realtime e, como garantia (conexões instáveis no
- * campo), consulta novamente a cada 15 s.
+ * campo), consulta novamente a cada 5 s.
  */
 export function useLiveIncubators(
   initial: IncubatorLive[],

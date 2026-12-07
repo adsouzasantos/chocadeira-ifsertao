@@ -9,7 +9,7 @@ export function LiveStatus({ realtime, lastSync, now }: { realtime: boolean; las
         {realtime && <span className="absolute inline-flex size-full animate-ping rounded-full bg-current opacity-60 motion-reduce:hidden" />}
         <span className="relative inline-flex size-2.5 rounded-full bg-current" />
       </span>
-      {realtime ? "Tempo real" : "Atualização automática a cada 15 s"} · sincronizado {timeAgo(new Date(lastSync).toISOString(), now)}
+      {realtime ? "Tempo real" : "Atualização automática a cada 5 s"} · sincronizado {timeAgo(new Date(lastSync).toISOString(), now)}
     </p>
   );
 }

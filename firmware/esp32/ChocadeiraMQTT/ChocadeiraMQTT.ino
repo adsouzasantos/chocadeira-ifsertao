@@ -26,7 +26,7 @@
 
 #include "segredos.h"  // Wi-Fi, broker, código do dispositivo e senha (não vai para o GitHub)
 
-const char* FW_VERSION = "1.0.0";
+const char* FW_VERSION = "1.2.0";
 
 // ---------- Pinos ----------
 #define DHT_PIN 15
@@ -36,8 +36,18 @@ const char* FW_VERSION = "1.0.0";
 
 // ---------- Tempos ----------
 const uint32_t LEITURA_MS = 2000;      // leitura local dos sensores (mínimo para o DHT21)
-const uint32_t PUBLICACAO_MS = 30000;  // envio para a plataforma
+const uint32_t PUBLICACAO_MS = 30000;  // envio periódico, mesmo sem variação
+const uint32_t ENVIO_MIN_MS = 10000;   // envio antecipado quando a leitura muda (no máximo 1 a cada 10 s)
+const float VARIACAO_TEMP_C = 0.2;     // mudanças que antecipam o envio
+const float VARIACAO_UMID_PCT = 1.0;
+const float VARIACAO_AGUA_PCT = 3.0;
 const uint32_t DHT_VALIDADE_MS = 10000;  // leitura do DHT mais antiga que isso é tratada como falha
+
+// ---------- Ajuste fino (calibração) ----------
+// Compare com um termômetro de referência no mesmo ponto e informe a diferença.
+// Ex.: referência 39,8 °C e ESP32 38,8 °C -> TEMP_OFFSET_C = 1.0
+const float TEMP_OFFSET_C = 0.0;
+const float UMID_OFFSET_PCT = 0.0;
 
 // ---------- Calibração do sensor de nível (medida no seu sensor) ----------
 const int ADC_EMPTY = 0;
@@ -84,6 +94,7 @@ int bufInicio = 0, bufQtd = 0;
 uint32_t seq = 0;
 uint32_t ultimaLeituraLocal = 0;
 uint32_t ultimaPublicacao = 0;
+float tempEnviada = NAN, umidEnviada = NAN, aguaEnviada = NAN;  // valores do último envio
 uint32_t ultimaTentativaWifi = 0;
 uint32_t ultimaTentativaMqtt = 0;
 
@@ -111,8 +122,8 @@ void atualizarSensores() {
   float t = dht.readTemperature();
   float h = dht.readHumidity();
   if (!isnan(t) && !isnan(h)) {
-    temperatura = t;
-    umidade = h;
+    temperatura = t + TEMP_OFFSET_C;
+    umidade = constrain(h + UMID_OFFSET_PCT, 0.0, 100.0);
     ultimaLeituraDhtOk = millis();
   }
 
@@ -229,6 +240,16 @@ void guardar(const Leitura& l) {
   else bufInicio = (bufInicio + 1) % BUFFER_MAX;  // memória cheia: descarta a mais antiga
 }
 
+// Leitura mudou o suficiente desde o último envio? (envio antecipado, para o site acompanhar rápido)
+bool mudouBastante() {
+  if (!mqtt.connected() || millis() - ultimaPublicacao < ENVIO_MIN_MS) return false;  // sem conexão, mantém o ritmo de 30 s
+  bool dhtOk = millis() - ultimaLeituraDhtOk < DHT_VALIDADE_MS;
+  if (dhtOk && (isnan(tempEnviada) || fabs(temperatura - tempEnviada) >= VARIACAO_TEMP_C)) return true;
+  if (dhtOk && (isnan(umidEnviada) || fabs(umidade - umidEnviada) >= VARIACAO_UMID_PCT)) return true;
+  if (isnan(aguaEnviada) || fabs(nivelAgua - aguaEnviada) >= VARIACAO_AGUA_PCT) return true;
+  return false;
+}
+
 Leitura leituraAtual() {
   Leitura l;
   l.ts = time(nullptr);
@@ -238,6 +259,9 @@ Leitura leituraAtual() {
   l.temperatura = dhtOk ? temperatura : NAN;
   l.umidade = dhtOk ? umidade : NAN;
   l.agua = (int)lround(nivelAgua);
+  tempEnviada = l.temperatura;
+  umidEnviada = l.umidade;
+  aguaEnviada = nivelAgua;
   return l;
 }
 
@@ -284,7 +308,7 @@ void loop() {
   }
   atualizarBuzzer();
 
-  if (millis() - ultimaPublicacao >= PUBLICACAO_MS || ultimaPublicacao == 0) {
+  if (millis() - ultimaPublicacao >= PUBLICACAO_MS || ultimaPublicacao == 0 || mudouBastante()) {
     ultimaPublicacao = millis();
     mostrarNoSerial();
     if (!relogioSincronizado()) {

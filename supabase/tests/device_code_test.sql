@@ -96,4 +96,17 @@ begin
   raise notice 'OK 5: vínculo posterior com código, uma chocadeira por dispositivo e código obrigatório';
 end $$;
 
+-- 6. Excluir a chocadeira libera o código do ESP32 para uma chocadeira nova
+do $$
+declare
+  org uuid := (select val::uuid from t_ctx where key = 'org_f');
+  inc uuid;
+begin
+  delete from public.incubators where id = (select val::uuid from t_ctx where key = 'inc_a');
+  assert not exists (select 1 from public.devices where device_key = 'chc-aaaa11112222'), 'dispositivo ficou órfão';
+  inc := public.create_incubator_with_device(org, 'Chocadeira A (nova)', 'CHOC-A2', 'chc-aaaa11112222');
+  assert (select incubator_id from public.devices where device_key = 'chc-aaaa11112222') = inc, 'código não reaproveitado';
+  raise notice 'OK 6: excluir a chocadeira libera o código para outra';
+end $$;
+
 reset role;

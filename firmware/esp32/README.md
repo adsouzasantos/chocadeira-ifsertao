@@ -31,7 +31,9 @@ O código aparece no Monitor Serial quando a placa liga.
 
 ## Comportamento
 
-- Leitura local a cada 2 s; envio para o site a cada 30 s (QoS 1, horário via NTP).
+- Leitura local a cada 2 s; envio para o site a cada 30 s, ou antes (no máximo a cada 10 s) quando a temperatura
+  muda 0,2 °C, a umidade 1 ponto ou a água 3 pontos (QoS 1, horário via NTP).
+- Ajuste fino: `TEMP_OFFSET_C` e `UMID_OFFSET_PCT` corrigem diferenças medidas contra um termômetro de referência.
 - Buzzer: água com 20% ou menos (desliga em 23%) ou temperatura fora de 36,5 a 38,5 °C por mais de 2 minutos.
 - DHT21 sem leitura válida por 10 s: envia `null`, e o site abre o alarme de falha de sensor.
 - Sem internet: guarda até 120 leituras (cerca de 1 hora) e reenvia quando a conexão voltar.

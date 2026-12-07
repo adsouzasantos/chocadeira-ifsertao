@@ -42,7 +42,9 @@ ESP32 ──MQTT/TLS──▶ Broker (EMQX Serverless) ──▶ Serviço de ing
 - O **serviço de ingestão** só valida e repassa as mensagens. Ele também verifica a cada 30 s os equipamentos sem
   comunicação. Sessão MQTT persistente: o broker guarda as mensagens enquanto o serviço reinicia.
 - O **site** recebe atualizações pelo Supabase Realtime e, como garantia em conexões instáveis, consulta de novo a
-  cada 15 s.
+  cada 5 s.
+- O **ESP32** lê os sensores a cada 2 s e envia a cada 30 s, ou antes (no máximo a cada 10 s) quando a temperatura
+  muda 0,2 °C, a umidade 1 ponto ou a água 3 pontos. Assim o site acompanha mudanças rápidas sem encher o histórico.
 
 ## Estrutura
 
