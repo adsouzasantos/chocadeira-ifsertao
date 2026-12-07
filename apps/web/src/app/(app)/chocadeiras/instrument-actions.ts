@@ -1,26 +1,48 @@
 "use server";
 
-import { alarmSettingsSchema, fieldErrorsFrom } from "@chocadeira/shared";
+import { alarmSettingsSchema, deviceKeySchema, deviceLabelSchema, fieldErrorsFrom } from "@chocadeira/shared";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import type { FormState } from "@/lib/types";
 
-/** Cadastra o dispositivo da chocadeira; o identificador é gerado pelo banco. */
+/** Vincula o ESP32 à chocadeira pelo código gravado no firmware (DEVICE_KEY). */
 export async function registerDevice(incubatorId: string, _prev: FormState, formData: FormData): Promise<FormState> {
-  const raw = formData.get("label");
-  const label = typeof raw === "string" && raw.trim() ? raw.trim().slice(0, 80) : null;
+  const values = {
+    deviceKey: String(formData.get("deviceKey") ?? ""),
+    deviceLabel: String(formData.get("deviceLabel") ?? ""),
+  };
+  const key = deviceKeySchema.safeParse(values.deviceKey);
+  const label = deviceLabelSchema.safeParse(values.deviceLabel);
+  if (!key.success || !label.success) {
+    return {
+      ok: false,
+      values,
+      fieldErrors: {
+        ...(key.success ? {} : fieldErrorsFrom(key.error.issues.map((i) => ({ ...i, path: ["deviceKey"] })))),
+        ...(label.success ? {} : fieldErrorsFrom(label.error.issues.map((i) => ({ ...i, path: ["deviceLabel"] })))),
+      },
+    };
+  }
+
   const { supabase, organizationId } = await getSession();
-  if (!organizationId) return { ok: false, message: "Sua conta não está vinculada a uma organização." };
+  if (!organizationId) return { ok: false, message: "Sua conta não está vinculada a uma organização.", values };
 
   const { error } = await supabase
     .from("devices")
-    .insert({ organization_id: organizationId, incubator_id: incubatorId, label });
+    .insert({ organization_id: organizationId, incubator_id: incubatorId, device_key: key.data, label: label.data });
 
   if (error) {
-    if (error.code === "23505") return { ok: false, message: "Esta chocadeira já possui um dispositivo." };
-    if (error.code === "42501") return { ok: false, message: "Você não tem permissão para cadastrar dispositivos." };
-    return { ok: false, message: "Não foi possível cadastrar o dispositivo. Tente novamente." };
+    if (error.code === "23505" && error.message.includes("devices_device_key_key")) {
+      return {
+        ok: false,
+        values,
+        fieldErrors: { deviceKey: "Este código já está cadastrado em outra chocadeira. Confira o código do ESP32." },
+      };
+    }
+    if (error.code === "23505") return { ok: false, message: "Esta chocadeira já possui um dispositivo.", values };
+    if (error.code === "42501") return { ok: false, message: "Você não tem permissão para cadastrar dispositivos.", values };
+    return { ok: false, message: "Não foi possível cadastrar o dispositivo. Tente novamente.", values };
   }
   revalidatePath(`/chocadeiras/${incubatorId}`, "layout");
   redirect(`/chocadeiras/${incubatorId}/dispositivo?novo=1`);

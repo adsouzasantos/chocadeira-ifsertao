@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Chocadeira Inteligente IFSertãoPB",
     short_name: "Chocadeira",
-    description: "Monitoramento de chocadeiras e acompanhamento de ninhadas",
+    description: "Monitoramento de chocadeiras em tempo real",
     start_url: "/painel",
     display: "standalone",
     background_color: "#FDF7E6",

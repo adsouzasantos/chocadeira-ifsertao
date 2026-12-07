@@ -58,18 +58,18 @@ export default async function DispositivoPage({
 
       {!device ? (
         <Card>
-          <CardHeader icon={<Cpu aria-hidden className="size-5" />} title="Cadastrar ESP32" />
+          <CardHeader icon={<Cpu aria-hidden className="size-5" />} title="Vincular ESP32" />
           <CardBody className="py-5">
             <p className="mb-4 text-sm text-text-muted">
-              A plataforma gera um identificador único para o dispositivo. Ele será usado na configuração do ESP32 e
-              do broker.
+              Informe o código gravado no ESP32 desta chocadeira. A partir daí, as leituras enviadas por ele aparecem
+              aqui.
             </p>
             <RegisterDeviceForm action={registerDevice.bind(null, id)} />
           </CardBody>
         </Card>
       ) : (
         <div className="space-y-5">
-          {novo && <Alert tone="success">Dispositivo cadastrado. Siga os passos abaixo para configurar o ESP32.</Alert>}
+          {novo && <Alert tone="success">Dispositivo vinculado. Confira abaixo a configuração do broker e do ESP32.</Alert>}
 
           <Card>
             <CardHeader icon={<Cpu aria-hidden className="size-5" />} title={device.label ?? "ESP32"} />

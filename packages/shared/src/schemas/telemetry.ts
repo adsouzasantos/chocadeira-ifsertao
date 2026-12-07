@@ -12,6 +12,27 @@ export const TOPIC_ROOT = "chocadeira/v1";
 
 export const DEVICE_KEY_PATTERN = /^[a-z0-9-]{6,40}$/;
 
+/**
+ * Código do dispositivo, definido no firmware do ESP32 (DEVICE_KEY) e
+ * informado por quem cadastra a chocadeira. Espaços e maiúsculas são
+ * normalizados, para aceitar o código copiado da etiqueta.
+ */
+export const deviceKeySchema = z
+  .string({ error: "Informe o código do dispositivo." })
+  .trim()
+  .toLowerCase()
+  .min(1, "Informe o código do dispositivo.")
+  .regex(
+    DEVICE_KEY_PATTERN,
+    "Use de 6 a 40 caracteres: letras sem acento, números ou hífen. Ex.: chc-b8715a7e52fd.",
+  );
+
+/** Nome opcional do dispositivo, mostrado na plataforma. */
+export const deviceLabelSchema = z.preprocess(
+  (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+  z.string().trim().max(80, "O nome do dispositivo deve ter no máximo 80 caracteres.").nullable(),
+);
+
 export const topics = {
   telemetry: (deviceKey: string) => `${TOPIC_ROOT}/${deviceKey}/telemetry`,
   status: (deviceKey: string) => `${TOPIC_ROOT}/${deviceKey}/status`,

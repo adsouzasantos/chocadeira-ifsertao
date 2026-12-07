@@ -11,7 +11,8 @@ eclosão foram retirados do escopo atual e poderão ser acrescentados depois sem
 | Funcionalidade | Situação |
 | --- | --- |
 | Cadastro, login, recuperação e alteração de senha, perfil | Implementado e testado |
-| Cadastro de chocadeiras e vínculo do ESP32 (identificador gerado pela plataforma) | Implementado e testado |
+| Cadastro de chocadeiras com o código do ESP32 (definido no firmware e informado no cadastro) | Implementado e testado |
+| Entrada direta do EMQX no Supabase (sem serviço de ingestão ligado) | Implementado e testado |
 | Painel geral ao vivo: chocadeiras, equipamentos online, alarmes ativos | Implementado e testado |
 | Painel da chocadeira: temperatura, umidade, nível de água e conectividade em tempo real | Implementado e testado |
 | Gráficos históricos (1 h, 6 h, 24 h, 7 dias, período personalizado), faixa e períodos em alarme | Implementado e testado |
@@ -20,13 +21,14 @@ eclosão foram retirados do escopo atual e poderão ser acrescentados depois sem
 | Central de alarmes com reconhecimento, observação e histórico de 30 dias | Implementado e testado |
 | Aviso na tela e notificação do navegador quando surge um alarme | Implementado e testado |
 | Serviço de ingestão MQTT e simulador do ESP32 | Implementado e testado |
-| Firmware do ESP32 | Pendente: depende da pinagem e do tipo de sensor de nível |
+| Firmware do ESP32 para o simulador Wokwi (`firmware/wokwi`) | Implementado e testado de ponta a ponta (Wokwi → EMQX → ingestão → Supabase → site) |
+| Firmware do ESP32 físico | Pendente: depende da pinagem e do tipo de sensor de nível |
 | Notificações por e-mail e push com o site fechado | Próxima etapa |
 
 ## Arquitetura
 
 ```
-ESP32 ──MQTT/TLS──▶ Broker (HiveMQ Cloud) ──▶ Serviço de ingestão (Node.js, sempre ligado)
+ESP32 ──MQTT/TLS──▶ Broker (EMQX Serverless) ──▶ Serviço de ingestão (Node.js, sempre ligado)
                                                       │  service_role, funções RPC
                                                       ▼
                        Navegador ◀──Realtime── Supabase (Postgres + Auth + RLS)
@@ -87,33 +89,52 @@ reenviadas com `"replay": true` e entram no histórico sem gerar alarmes.
 ### 1. Supabase (banco e login)
 
 1. Crie um projeto em <https://supabase.com/dashboard> (região sugerida: São Paulo).
-2. No **SQL Editor**, execute, nesta ordem, os arquivos de `supabase/migrations/`:
-   `20261109000001_fundacao.sql` e `20261113000001_instrumentacao.sql`.
+2. No **SQL Editor**, execute, em ordem de data, todos os arquivos de `supabase/migrations/`
+   (fundação, instrumentação, entrada do EMQX e código do dispositivo). A migração da entrada do EMQX já ativa o
+   `pg_cron` e agenda a verificação de comunicação (a cada 30 s) e a limpeza do histórico (diária).
 3. Em **Authentication > URL Configuration**: Site URL `http://localhost:3000` e Redirect URL
    `http://localhost:3000/auth/callback` (depois, os equivalentes do domínio publicado).
-4. Em **Project Settings > API**, anote a URL, a *publishable key* (site) e a *service_role key* (somente o serviço
-   de ingestão).
-5. Recomendado: em **Database > Extensions**, ative `pg_cron` e execute:
-
-   ```sql
-   -- Limpeza diária do histórico bruto com mais de 90 dias
-   select cron.schedule('limpeza-telemetria', '15 3 * * *', $$select private.purge_old_telemetry(90)$$);
-   -- Verificação de comunicação mesmo se o serviço de ingestão parar
-   select cron.schedule('verificacao-comunicacao', '* * * * *', $$select public.check_device_timeouts()$$);
-   ```
+4. Em **Project Settings > API**, anote a URL e a *publishable key* (site e EMQX). A *service_role key* só é usada
+   pelo serviço de ingestão, se você optar por ele.
 
 > O envio de e-mails padrão do Supabase é limitado a poucos e-mails por hora. Antes de abrir o cadastro ao público,
 > configure um SMTP próprio (por exemplo, Resend). Em desenvolvimento, é possível desativar a confirmação de e-mail.
 
-### 2. Broker MQTT (HiveMQ Cloud Serverless, gratuito)
+### 2. Broker MQTT (EMQX Serverless, gratuito)
 
-1. Crie um cluster em <https://console.hivemq.cloud> e anote o endereço (porta 8883, TLS).
-2. Crie a credencial do **serviço de ingestão** com permissão de assinar `chocadeira/v1/#`.
-3. Para cada ESP32 cadastrado no site, crie uma credencial com usuário igual ao identificador (`chc-...`) e permissão
-   de publicar apenas em `chocadeira/v1/{identificador}/#`. A página **Dispositivo** de cada chocadeira mostra esses
-   dados.
+> O plano gratuito da HiveMQ Cloud deixou de aparecer para contas novas (só Starter, pago após 15 dias). O projeto usa
+> o EMQX Serverless: 1 milhão de minutos de sessão e 1 GB de tráfego por mês, sem cartão. Qualquer broker MQTT com
+> TLS funciona sem alterar o código.
 
-### 3. Serviço de ingestão
+1. Em <https://www.emqx.com>, clique em **Start free** e crie um projeto.
+2. No card **EMQX Broker**, clique em **New**, escolha **Serverless** e mantenha o **Spend Limit** em **0** (sem cobrança).
+3. Em **Deployment Overview**, anote o **Address** e a porta **8883** (MQTT over TLS).
+4. Em **Access Control > Authentication**, crie uma credencial para cada ESP32, com usuário igual ao código do
+   dispositivo (`chc-...`, o mesmo `DEVICE_KEY` do firmware). Use senhas só com letras e números.
+5. Recomendado: em **Access Control > Authorization**, limite cada dispositivo a `chocadeira/v1/{código}/#`.
+
+#### Código do dispositivo
+
+Cada ESP32 sai da montagem com o seu código gravado no firmware (`DEVICE_KEY`) e impresso numa etiqueta na
+chocadeira. Ao cadastrar a chocadeira no site, a pessoa digita esse código; o banco recusa códigos repetidos. Para
+gerar um código novo: `chc-` seguido de 12 caracteres aleatórios de 0 a 9 e a a f (por exemplo
+`node -e "console.log('chc-'+require('crypto').randomBytes(6).toString('hex'))"`).
+
+#### Entrada direta no Supabase (recomendado)
+
+O EMQX entrega as mensagens ao banco sem nenhum serviço intermediário ligado:
+
+1. No SQL Editor do Supabase, aplique as migrações e gere o token do webhook:
+   `select private.rotate_webhook_token('emqx');` (o valor aparece uma única vez).
+2. No EMQX, em **Data Integration > HTTP Server**, crie um conector com URL `https://<projeto>.supabase.co`, TLS
+   ligado e os cabeçalhos `apikey` (publishable key do Supabase) e `x-webhook-token` (token do passo 1).
+3. Crie a regra `SELECT topic, payload FROM "chocadeira/v1/+/telemetry", "chocadeira/v1/+/status"` com uma ação
+   HTTP Server, método POST, caminho `/rest/v1/rpc/mqtt_webhook` e corpo vazio.
+
+A verificação de equipamentos sem comunicação e a limpeza do histórico rodam no próprio banco (pg_cron). O serviço de
+ingestão abaixo continua disponível como alternativa.
+
+### 3. Serviço de ingestão (alternativa)
 
 ```bash
 cp apps/ingestor/.env.example apps/ingestor/.env   # preencha broker e Supabase
@@ -138,7 +159,7 @@ Na Vercel: importe o repositório, **Root Directory** `apps/web`, cadastre as va
 
 ### 5. Testar sem o hardware (simulador)
 
-Cadastre uma chocadeira e um dispositivo no site, crie a credencial do dispositivo no broker e rode:
+Cadastre uma chocadeira no site informando um código de dispositivo, crie a credencial desse código no broker e rode:
 
 ```bash
 # histórico das últimas 24 h (para os gráficos) e depois leituras a cada 30 s
@@ -183,5 +204,7 @@ O endereço do broker é lido de `MQTT_URL` no `apps/ingestor/.env` (ou `--url`)
 - **Ingestão**: mensagens inválidas (JSON quebrado, versão errada, dispositivo desconhecido, valor fisicamente
   impossível) recusadas ou tratadas como falha de sensor, com registro.
 
-Não testado aqui: o Supabase Realtime (substituído pela consulta a cada 15 s no ambiente de teste), o HiveMQ Cloud
+Teste de campo inicial (16/11/2026): ESP32 simulado no Wokwi publicando no EMQX Serverless, serviço de ingestão local, Supabase e site na Vercel, com leituras exibidas no painel.
+
+Ainda não testado: o ESP32 físico.
 real com TLS e o ESP32 físico.

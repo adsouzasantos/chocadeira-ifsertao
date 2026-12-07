@@ -16,7 +16,7 @@ export default async function LoginPage({
   return (
     <>
       <h1 className="text-2xl font-semibold tracking-tight">Entrar</h1>
-      <p className="mt-1 mb-6 text-[0.9375rem] text-text-muted">Acompanhe suas chocadeiras e ninhadas.</p>
+      <p className="mt-1 mb-6 text-[0.9375rem] text-text-muted">Acompanhe suas chocadeiras em tempo real.</p>
       {erro === "link" && (
         <div className="mb-4">
           <Alert tone="error">O link é inválido ou expirou. Solicite um novo envio.</Alert>

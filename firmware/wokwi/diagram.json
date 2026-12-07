@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "author": "Chocadeira Inteligente IFSertãoPB",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-dht22", "id": "dht1", "top": -105.3, "left": 158, "attrs": { "temperature": "37.5", "humidity": "55" } },
+    { "type": "wokwi-potentiometer", "id": "pot1", "top": 152.3, "left": 172.6, "attrs": {} },
+    { "type": "wokwi-buzzer", "id": "bz1", "top": -112.8, "left": -132.6, "attrs": { "volume": "0.1" } },
+    { "type": "wokwi-led", "id": "led1", "top": -70.8, "left": -54.4, "attrs": { "color": "green" } },
+    { "type": "wokwi-resistor", "id": "r1", "top": 33.6, "left": -86.95, "rotate": 90, "attrs": { "value": "220" } },
+    { "type": "wokwi-slide-switch", "id": "sw1", "top": 196.4, "left": -102.5, "attrs": {} }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+    [ "dht1:VCC", "esp:3V3", "red", [] ],
+    [ "dht1:GND", "esp:GND.2", "black", [] ],
+    [ "dht1:SDA", "esp:15", "green", [] ],
+    [ "pot1:VCC", "esp:3V3", "red", [] ],
+    [ "pot1:GND", "esp:GND.1", "black", [] ],
+    [ "pot1:SIG", "esp:34", "orange", [] ],
+    [ "bz1:2", "esp:13", "purple", [] ],
+    [ "bz1:1", "esp:GND.1", "black", [] ],
+    [ "esp:2", "r1:2", "blue", [] ],
+    [ "r1:1", "led1:A", "blue", [] ],
+    [ "led1:C", "esp:GND.1", "black", [] ],
+    [ "sw1:2", "esp:27", "gray", [] ],
+    [ "sw1:1", "esp:GND.1", "black", [] ]
+  ],
+  "dependencies": {}
+}

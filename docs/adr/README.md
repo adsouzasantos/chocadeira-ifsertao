@@ -10,7 +10,7 @@ Documento completo da Etapa 1: Plataforma de Chocadeiras IFSertãoPB, Registro d
 | 003 | Next.js, TypeScript e Tailwind CSS no site | Adotada |
 | 004 | Apache ECharts para gráficos (importação modular); um gráfico por variável, sem eixo duplo | Adotada |
 | 005 | Postgres com agregação por intervalo (`date_bin`) e retenção de 90 dias do dado bruto, sem TimescaleDB | Adotada |
-| 006 | HiveMQ Cloud Serverless no piloto; Mosquitto em VPS se for necessário | Adotada no piloto |
+| 006 | EMQX Serverless no piloto (HiveMQ sem plano gratuito para contas novas); Mosquitto em VPS se necessário | Adotada em 13/11/2026 |
 | 007 | Tópicos `chocadeira/v1/{device_key}/...` e mensagem JSON versão 1 | Adotada |
 | 008 | Google Calendar em dois níveis | Fora do escopo atual |
 | 009 | Design tokens com tons derivados para atender ao contraste WCAG | Adotada |
@@ -26,6 +26,7 @@ Documento completo da Etapa 1: Plataforma de Chocadeiras IFSertãoPB, Registro d
 
 | Data | Etapa |
 | --- | --- |
+| 16/11/2026 | Teste ponta a ponta com ESP32 simulado no Wokwi, EMQX, ingestão local, Supabase e Vercel |
 | 13/11/2026 | Instrumentação: dispositivos, ingestão MQTT, painéis ao vivo, gráficos, limites e alarmes |
 | 09/11/2026 | Fases 0 e 1: estrutura do projeto, banco com RLS, autenticação e chocadeiras |
 | 09/11/2026 | Etapa 1: análise e proposta de arquitetura |

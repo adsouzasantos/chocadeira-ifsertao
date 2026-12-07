@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { deviceKeySchema, deviceLabelSchema } from "./telemetry";
 
 /** Converte campos vazios de formulário em `null`. */
 const emptyToNull = (value: unknown) =>
@@ -42,3 +43,11 @@ export const incubatorInputSchema = z.object({
 });
 
 export type IncubatorInput = z.infer<typeof incubatorInputSchema>;
+
+/** Cadastro de uma nova chocadeira, já com o código do ESP32 que a acompanha. */
+export const newIncubatorInputSchema = incubatorInputSchema.extend({
+  deviceKey: deviceKeySchema,
+  deviceLabel: deviceLabelSchema,
+});
+
+export type NewIncubatorInput = z.infer<typeof newIncubatorInputSchema>;

@@ -1,9 +1,9 @@
-import { Activity, CalendarDays, ShieldCheck } from "lucide-react";
+import { Activity, BellRing, ShieldCheck } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 
 const highlights = [
   { icon: Activity, text: "Temperatura, umidade e nível de água acompanhados de perto" },
-  { icon: CalendarDays, text: "Calendário de cada ninhada, da colocação ao nascimento" },
+  { icon: BellRing, text: "Alarmes quando algo sai da faixa, mesmo longe da chocadeira" },
   { icon: ShieldCheck, text: "Seus dados visíveis apenas para você e sua equipe" },
 ];
 

@@ -15,8 +15,8 @@ set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
 insert into public.incubators (organization_id, name, code)
 select organization_id, 'Chocadeira de teste', 'T-1' from public.organization_members;
 
-insert into public.devices (organization_id, incubator_id, label)
-select i.organization_id, i.id, 'ESP32 principal' from public.incubators i;
+insert into public.devices (organization_id, incubator_id, label, device_key)
+select i.organization_id, i.id, 'ESP32 principal', 'chc-a1b2c3d4e5f6' from public.incubators i;
 
 insert into t_ctx select 'device_key', device_key from public.devices;
 insert into t_ctx select 'incubator', id::text from public.incubators;
@@ -25,16 +25,16 @@ do $$
 begin
   assert (select count(*) from public.alarm_settings) = 1, 'limites padrão não foram criados';
   assert (select temp_max_c from public.alarm_settings) = 37.8, 'limite padrão incorreto';
-  assert (select device_key ~ '^chc-[0-9a-f]{12}$' from public.devices), 'identificador do dispositivo inválido';
-  raise notice 'OK 1: chocadeira com limites padrão e dispositivo com identificador gerado';
+  assert (select device_key = 'chc-a1b2c3d4e5f6' from public.devices), 'código do dispositivo não gravado';
+  raise notice 'OK 1: chocadeira com limites padrão e dispositivo com o código do ESP32';
 end $$;
 
--- 2. Usuário não escolhe o identificador nem grava telemetria diretamente
+-- 2. Usuário não muda o código nem grava telemetria diretamente
 do $$
 begin
   begin
-    insert into public.devices (organization_id, device_key) select organization_id, 'chc-escolhido' from public.organization_members;
-    raise exception 'FALHA: usuário definiu device_key';
+    update public.devices set device_key = 'chc-trocado0001';
+    raise exception 'FALHA: usuário alterou device_key';
   exception when insufficient_privilege then null;
   end;
   begin
@@ -55,9 +55,9 @@ set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';
 do $$
 begin
   begin
-    insert into public.devices (organization_id, incubator_id)
+    insert into public.devices (organization_id, incubator_id, device_key)
     values ((select o.id from public.organizations o where o.is_personal limit 1),
-            (select val::uuid from t_ctx where key = 'incubator'));
+            (select val::uuid from t_ctx where key = 'incubator'), 'chc-intruso0001');
     raise exception 'FALHA: dispositivo vinculado a chocadeira alheia';
   exception when insufficient_privilege then
     raise notice 'OK 3: vínculo com chocadeira de outra organização bloqueado';

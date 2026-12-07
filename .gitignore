@@ -9,3 +9,7 @@ next-env.d.ts
 .env.*.local
 .DS_Store
 supabase/.temp/
+
+# Senhas do firmware (cada placa tem o seu)
+firmware/**/segredos.h
+firmware/**/arduino_secrets.h

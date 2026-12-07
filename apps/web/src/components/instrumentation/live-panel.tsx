@@ -37,7 +37,7 @@ export function LivePanel({
           title="Nenhum dispositivo vinculado"
           description="Cadastre o ESP32 desta chocadeira para receber temperatura, umidade e nível de água em tempo real."
           action={
-            canEdit && <ButtonLink href={`/chocadeiras/${item.id}/dispositivo`}>Cadastrar dispositivo</ButtonLink>
+            canEdit && <ButtonLink href={`/chocadeiras/${item.id}/dispositivo`}>Vincular ESP32</ButtonLink>
           }
         />
       </Card>

@@ -4,7 +4,7 @@ import { Check, Copy, Trash2 } from "lucide-react";
 import { useActionState, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/field";
+import { DeviceFields } from "@/components/incubators/incubator-form";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { initialFormState, type FormState } from "@/lib/types";
 
@@ -13,10 +13,8 @@ export function RegisterDeviceForm({ action }: { action: (p: FormState, f: FormD
   return (
     <form action={formAction} className="space-y-4" noValidate>
       {state.message && <Alert tone="error">{state.message}</Alert>}
-      <Field id="label" label="Nome do dispositivo" optional hint="Ex.: ESP32 da chocadeira do galpão.">
-        <Input id="label" name="label" maxLength={80} />
-      </Field>
-      <SubmitButton pendingText="Cadastrando…">Cadastrar dispositivo</SubmitButton>
+      <DeviceFields values={state.values ?? {}} errors={state.fieldErrors ?? {}} />
+      <SubmitButton pendingText="Vinculando…">Vincular dispositivo</SubmitButton>
     </form>
   );
 }

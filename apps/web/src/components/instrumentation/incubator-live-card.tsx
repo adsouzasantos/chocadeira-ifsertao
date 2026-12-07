@@ -89,7 +89,7 @@ export function IncubatorLiveCard({ item, alarms, now }: { item: IncubatorLive; 
           <Reading icon={Droplets} label="Água" value={w === null ? "—" : String(w)} unit="%" bad={waterLow} critical />
         </dl>
       ) : (
-        <p className="mt-4 text-sm text-text-muted">Nenhum dispositivo vinculado. Abra para cadastrar o ESP32.</p>
+        <p className="mt-4 text-sm text-text-muted">Nenhum dispositivo vinculado. Abra para vincular o ESP32.</p>
       )}
 
       <div className="mt-4 flex items-center justify-between gap-2 border-t border-border pt-3 text-sm">

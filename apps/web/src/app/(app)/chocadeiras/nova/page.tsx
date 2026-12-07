@@ -11,11 +11,11 @@ export default function NovaChocadeiraPage() {
     <div className="mx-auto max-w-3xl">
       <PageHeader
         title="Nova chocadeira"
-        description="Informe os dados do equipamento. O dispositivo de instrumentação poderá ser vinculado depois."
+        description="Informe os dados do equipamento e o código do ESP32 que acompanha a chocadeira."
       />
       <Card>
         <CardBody className="py-6">
-          <IncubatorForm action={createIncubator} cancelHref="/chocadeiras" submitLabel="Cadastrar chocadeira" />
+          <IncubatorForm action={createIncubator} cancelHref="/chocadeiras" submitLabel="Cadastrar chocadeira" withDevice />
         </CardBody>
       </Card>
     </div>

@@ -7,7 +7,7 @@ export const metadata: Metadata = {
     template: "%s · Chocadeira Inteligente",
   },
   description:
-    "Plataforma de instrumentação, monitoramento e gerenciamento de incubação. Projeto de extensão do IFSertãoPB.",
+    "Plataforma de instrumentação e monitoramento de chocadeiras. Projeto de extensão do IFSertãoPB.",
 };
 
 export const viewport: Viewport = {

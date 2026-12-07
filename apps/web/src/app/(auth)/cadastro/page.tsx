@@ -9,7 +9,7 @@ export default function CadastroPage() {
     <>
       <h1 className="text-2xl font-semibold tracking-tight">Criar conta</h1>
       <p className="mt-1 mb-6 text-[0.9375rem] text-text-muted">
-        Cadastre-se para registrar suas chocadeiras e acompanhar cada ninhada.
+        Cadastre-se para registrar suas chocadeiras e acompanhar a instrumentação.
       </p>
       <SignUpForm />
       <p className="mt-6 text-center text-sm text-text-muted">
