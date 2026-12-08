@@ -3,6 +3,8 @@ export * from "./schemas/incubator";
 export * from "./schemas/telemetry";
 export * from "./schemas/alarm-settings";
 export * from "./alarms";
+export * from "./incubation";
+export * from "./schemas/batch";
 
 /**
  * Converte os erros de validação do Zod em um mapa campo → primeira mensagem,

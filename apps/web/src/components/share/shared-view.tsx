@@ -2,6 +2,7 @@
 
 import { Eye, LineChart, Link2Off, SlidersHorizontal, ThermometerSun, Waves } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { SharedBatchCard } from "@/components/batches/shared-batch";
 import { AlarmItem } from "@/components/instrumentation/alarm-list";
 import { ConnectivityCard } from "@/components/instrumentation/connectivity-card";
 import { HistoryCharts } from "@/components/instrumentation/history-charts";
@@ -78,13 +79,18 @@ export function SharedView({ token, initial }: { token: string; initial: SharedI
     resolution_note: null,
   }));
 
+  const batchCard = data.batch ? <SharedBatchCard batch={data.batch} /> : null;
+
   if (!device) {
     return (
-      <Card>
-        <CardBody className="py-10 text-center text-sm text-text-muted">
-          Esta chocadeira ainda não tem um dispositivo de medição ligado.
-        </CardBody>
-      </Card>
+      <div className="space-y-6">
+        {batchCard}
+        <Card>
+          <CardBody className="py-10 text-center text-sm text-text-muted">
+            Esta chocadeira ainda não tem um dispositivo de medição ligado.
+          </CardBody>
+        </Card>
+      </div>
     );
   }
 
@@ -161,6 +167,8 @@ export function SharedView({ token, initial }: { token: string; initial: SharedI
           </section>
         )}
       </div>
+
+      {batchCard}
 
       <Card>
         <CardHeader

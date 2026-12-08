@@ -1,6 +1,7 @@
 import { ArrowLeft, Cpu, History, LineChart, Pencil, Share2, SlidersHorizontal } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BatchSummaryCard } from "@/components/batches/batch-summary";
 import { DeleteIncubator } from "@/components/incubators/delete-incubator";
 import { ShareCard } from "@/components/incubators/share-card";
 import { AlarmItem } from "@/components/instrumentation/alarm-list";
@@ -11,6 +12,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { formatTemp, num } from "@/lib/instrumentation";
 import { formatDate } from "@/lib/utils";
+import { getActiveBatch, getPastBatches } from "../../ninhadas/data";
 import { deleteIncubator } from "../actions";
 import { getIncubator, getIncubatorAlarms, getIncubatorShares } from "./data";
 
@@ -37,10 +39,12 @@ export default async function ChocadeiraPage({
 }) {
   const { id } = await params;
   const { salvo, limites } = await searchParams;
-  const [{ incubator, role, canEdit }, alarms, shares] = await Promise.all([
+  const [{ incubator, role, canEdit }, alarms, shares, activeBatch, pastBatches] = await Promise.all([
     getIncubator(id),
     getIncubatorAlarms(id),
     getIncubatorShares(id),
+    getActiveBatch(id),
+    getPastBatches(id),
   ]);
   const s = incubator.settings;
   // A data/hora "agora" é fixada na renderização do servidor; o painel ao vivo atualiza no navegador
@@ -88,6 +92,8 @@ export default async function ChocadeiraPage({
       )}
 
       <LivePanel initial={incubator} initialAlarms={alarms.active} canEdit={canEdit} />
+
+      <BatchSummaryCard incubatorId={incubator.id} batch={activeBatch} past={pastBatches} canEdit={canEdit} />
 
       {incubator.device && (
         <Card className="mt-6">

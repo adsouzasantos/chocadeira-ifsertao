@@ -7,6 +7,10 @@
  *   Buzzer ativo          GPIO 23  HIGH = ligado (opcional)
  *   Botão BOOT da placa   GPIO 0   segurar 5 s = configurar o Wi-Fi de novo
  *
+ * Ajuste dos sensores (calibração): fica salvo na placa e pode ser mudado pelo
+ * celular, sem gravar o código de novo. Segure o BOOT por 5 s, conecte o celular
+ * na rede "Chocadeira-XXXX" e toque em "Ajustar sensores".
+ *
  * Wi-Fi: configurado pelo celular, sem gravar senha no código. Sem rede salva
  * (ou se a rede salva sumir), a placa cria a rede "Chocadeira-XXXX"; conecte o
  * celular nela, escolha a rede da casa e digite a senha. Fica salvo na placa.
@@ -17,6 +21,7 @@
  * WiFiManager (tzapu).
  */
 #include <DHT.h>
+#include <Preferences.h>
 #include <MQTT.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -34,7 +39,7 @@
 // Dado secreto (preenchido na aba Secret)
 #define MQTT_PASS SECRET_MQTT_PASS
 
-const char* FW_VERSION = "1.3.0";
+const char* FW_VERSION = "1.4.0";
 
 // ---------- Pinos ----------
 #define DHT_PIN 15
@@ -59,10 +64,18 @@ const uint32_t REABRIR_PORTAL_MS = 600000;   // sem Wi-Fi por 10 min: reabre a c
 const uint32_t NOVA_TENTATIVA_WIFI_MS = 30000;
 
 // ---------- Ajuste fino (calibração) ----------
-// Compare com um termômetro de referência no mesmo ponto e informe a diferença.
-// Ex.: referência 39,8 °C e ESP32 38,8 °C -> TEMP_OFFSET_C = 1.0
-const float TEMP_OFFSET_C = 0.0;
-const float UMID_OFFSET_PCT = 0.0;
+// Valores usados enquanto ninguém mudar o ajuste pelo celular.
+// Medidos em 08/12/2026 comparando com o controlador STC-3028:
+//   controlador 38,8 °C e 40/39 %  |  ESP32 sem ajuste 36,7 °C e 50/49 %
+//   ajuste = controlador - ESP32 -> +2,1 °C e -10 %
+const float AJUSTE_TEMP_PADRAO = 2.1;
+const float AJUSTE_UMID_PADRAO = -10.0;
+const float AJUSTE_TEMP_LIMITE = 10.0;  // aceita de -10 a +10 °C
+const float AJUSTE_UMID_LIMITE = 30.0;  // aceita de -30 a +30 %
+
+// Filtro: cada valor mostrado é a média das 3 leituras do meio entre as 5 últimas
+// (10 s). Descarta picos isolados do DHT21 e deixa o número estável como o do controlador.
+const int FILTRO_N = 5;
 
 // ---------- Calibração do sensor de nível (medida no seu sensor) ----------
 const int ADC_EMPTY = 0;
@@ -78,11 +91,18 @@ const float TEMP_MAX_LOCAL = 38.5;   // o buzzer só avisa situações graves
 const uint32_t TEMP_ATRASO_MS = 120000;  // fora da faixa por 2 min (evita alarme ao abrir a porta)
 
 DHT dht(DHT_PIN, DHTTYPE);
+Preferences prefs;
 WiFiManager wm;
 WiFiClientSecure net;
 char nomeRedeConfig[32];        // "Chocadeira-XXXX" (fim do código do dispositivo)
 char textoPortal[320];
 WiFiManagerParameter* infoPortal;
+char textoLeitura[260];         // leitura atual mostrada na página de ajuste
+char campoAjusteTemp[8];
+char campoAjusteUmid[8];
+WiFiManagerParameter* leituraPortal;
+WiFiManagerParameter* paramAjusteTemp;
+WiFiManagerParameter* paramAjusteUmid;
 uint32_t semWifiDesde = 0;
 uint32_t botaoDesde = 0;
 MQTTClient mqtt(768);
@@ -90,9 +110,15 @@ MQTTClient mqtt(768);
 char topicTelemetry[96];
 char topicStatus[96];
 
-// Estado atual dos sensores
+// Estado atual dos sensores (já filtrados e com o ajuste)
 float temperatura = NAN;
 float umidade = NAN;
+float temperaturaBruta = NAN;   // sem ajuste, só filtrada
+float umidadeBruta = NAN;
+float ajusteTemp = AJUSTE_TEMP_PADRAO;
+float ajusteUmid = AJUSTE_UMID_PADRAO;
+float filtroT[FILTRO_N], filtroH[FILTRO_N];
+int filtroQtd = 0, filtroPos = 0;
 uint32_t ultimaLeituraDhtOk = 0;
 float nivelAgua = 0.0;
 int leituraAgua = 0;
@@ -139,14 +165,66 @@ float calcularNivel(int adc) {
   return 100.0;
 }
 
+// Média das leituras do meio (descarta a maior e a menor quando há 5)
+float mediaFiltrada(const float* v, int n) {
+  float o[FILTRO_N];
+  for (int i = 0; i < n; i++) o[i] = v[i];
+  for (int i = 1; i < n; i++) {  // ordenação simples (no máximo 5 valores)
+    float x = o[i];
+    int j = i - 1;
+    while (j >= 0 && o[j] > x) { o[j + 1] = o[j]; j--; }
+    o[j + 1] = x;
+  }
+  int ini = n >= 5 ? 1 : 0, fim = n >= 5 ? n - 1 : n;
+  float soma = 0;
+  for (int i = ini; i < fim; i++) soma += o[i];
+  return soma / (fim - ini);
+}
+
+void aplicarAjuste() {
+  if (isnan(temperaturaBruta)) return;
+  temperatura = temperaturaBruta + ajusteTemp;
+  umidade = constrain(umidadeBruta + ajusteUmid, 0.0, 100.0);
+}
+
+void atualizarTextoLeitura() {
+  bool ok = millis() - ultimaLeituraDhtOk < DHT_VALIDADE_MS;
+  if (!ok) {
+    snprintf(textoLeitura, sizeof(textoLeitura),
+             "<p><b>Ajuste dos sensores</b></p><p>Sensor sem leitura agora. Confira o cabo do sensor.</p>");
+    return;
+  }
+  snprintf(textoLeitura, sizeof(textoLeitura),
+           "<p><b>Ajuste dos sensores</b></p>"
+           "<p>Leitura agora: <b>%.1f &deg;C</b> e <b>%.0f %%</b> (sem ajuste: %.1f &deg;C e %.0f %%).</p>"
+           "<p>Ajuste = valor do controlador menos o valor sem ajuste. Ex.: 38,8 - 36,7 = 2,1</p>",
+           temperatura, umidade, temperaturaBruta, umidadeBruta);
+}
+
 void atualizarSensores() {
   float t = dht.readTemperature();
   float h = dht.readHumidity();
-  if (!isnan(t) && !isnan(h)) {
-    temperatura = t + TEMP_OFFSET_C;
-    umidade = constrain(h + UMID_OFFSET_PCT, 0.0, 100.0);
+  // Descarta leituras impossíveis e saltos bruscos de uma leitura só (ruído do cabo)
+  bool valida = !isnan(t) && !isnan(h) && t > 0 && t < 60 && h >= 0 && h <= 100;
+  static int saltos = 0;
+  if (valida && filtroQtd >= 3 && !isnan(temperaturaBruta) &&
+      (fabs(t - temperaturaBruta) > 3.0 || fabs(h - umidadeBruta) > 20.0)) {
+    if (++saltos < 3) valida = false;  // três saltos seguidos = mudança real (porta aberta)
+    else saltos = 0;
+  } else if (valida) {
+    saltos = 0;
+  }
+  if (valida) {
+    filtroT[filtroPos] = t;
+    filtroH[filtroPos] = h;
+    filtroPos = (filtroPos + 1) % FILTRO_N;
+    if (filtroQtd < FILTRO_N) filtroQtd++;
+    temperaturaBruta = mediaFiltrada(filtroT, filtroQtd);
+    umidadeBruta = mediaFiltrada(filtroH, filtroQtd);
+    aplicarAjuste();
     ultimaLeituraDhtOk = millis();
   }
+  atualizarTextoLeitura();
 
   leituraAgua = lerSensorAgua();
   nivelAgua = calcularNivel(leituraAgua);
@@ -176,10 +254,12 @@ void atualizarBuzzer() {
 void mostrarNoSerial() {
   Serial.println("\n===== CHOCADEIRA =====");
   Serial.print("Temperatura: ");
-  if (millis() - ultimaLeituraDhtOk < DHT_VALIDADE_MS) Serial.printf("%.1f C\n", temperatura);
+  if (millis() - ultimaLeituraDhtOk < DHT_VALIDADE_MS)
+    Serial.printf("%.1f C (sem ajuste %.1f, ajuste %+.1f)\n", temperatura, temperaturaBruta, ajusteTemp);
   else Serial.println("Erro de leitura");
   Serial.print("Umidade: ");
-  if (millis() - ultimaLeituraDhtOk < DHT_VALIDADE_MS) Serial.printf("%.1f %%\n", umidade);
+  if (millis() - ultimaLeituraDhtOk < DHT_VALIDADE_MS)
+    Serial.printf("%.1f %% (sem ajuste %.1f, ajuste %+.1f)\n", umidade, umidadeBruta, ajusteUmid);
   else Serial.println("Erro de leitura");
   Serial.printf("Leitura ADC: %d\n", leituraAgua);
   Serial.printf("Nivel estimado: %.1f %%\n", nivelAgua);
@@ -187,6 +267,44 @@ void mostrarNoSerial() {
   Serial.printf("Alarme de temperatura: %s\n", alarmeTemperatura ? "ATIVO" : "DESLIGADO");
   Serial.printf("Wi-Fi: %s | Broker: %s | Guardadas: %d\n", WiFi.status() == WL_CONNECTED ? "ok" : "sem conexao",
                 mqtt.connected() ? "ok" : "sem conexao", bufQtd);
+}
+
+// ============================== Ajuste salvo na placa ==============================
+
+float lerNumero(const char* txt, float atual, float limite) {
+  char b[12];
+  strncpy(b, txt, sizeof(b) - 1);
+  b[sizeof(b) - 1] = 0;
+  for (char* c = b; *c; c++) if (*c == ',') *c = '.';  // aceita "2,1" e "2.1"
+  char* fim;
+  float v = strtof(b, &fim);
+  if (fim == b || isnan(v) || fabs(v) > limite) return atual;
+  return roundf(v * 10) / 10;
+}
+
+void carregarAjuste() {
+  prefs.begin("ajuste", true);
+  ajusteTemp = prefs.getFloat("temp", AJUSTE_TEMP_PADRAO);
+  ajusteUmid = prefs.getFloat("umid", AJUSTE_UMID_PADRAO);
+  prefs.end();
+  Serial.printf("Ajuste dos sensores: temperatura %+.1f C, umidade %+.1f %%\n", ajusteTemp, ajusteUmid);
+}
+
+void salvarAjusteDoCelular() {
+  ajusteTemp = lerNumero(paramAjusteTemp->getValue(), ajusteTemp, AJUSTE_TEMP_LIMITE);
+  ajusteUmid = lerNumero(paramAjusteUmid->getValue(), ajusteUmid, AJUSTE_UMID_LIMITE);
+  prefs.begin("ajuste", false);
+  prefs.putFloat("temp", ajusteTemp);
+  prefs.putFloat("umid", ajusteUmid);
+  prefs.end();
+  snprintf(campoAjusteTemp, sizeof(campoAjusteTemp), "%.1f", ajusteTemp);
+  snprintf(campoAjusteUmid, sizeof(campoAjusteUmid), "%.1f", ajusteUmid);
+  paramAjusteTemp->setValue(campoAjusteTemp, 6);
+  paramAjusteUmid->setValue(campoAjusteUmid, 6);
+  aplicarAjuste();
+  atualizarTextoLeitura();
+  tempEnviada = NAN;  // envia logo a leitura com o novo ajuste
+  Serial.printf("Novo ajuste salvo pelo celular: temperatura %+.1f C, umidade %+.1f %%\n", ajusteTemp, ajusteUmid);
 }
 
 // ============================== Conexões ==============================
@@ -213,13 +331,27 @@ void iniciarWifi() {
            "<p>Escolha a rede Wi-Fi do local (precisa ser de 2,4 GHz) e digite a senha.</p>",
            DEVICE_KEY);
   infoPortal = new WiFiManagerParameter(textoPortal);
+  atualizarTextoLeitura();
+  leituraPortal = new WiFiManagerParameter(textoLeitura);
+  snprintf(campoAjusteTemp, sizeof(campoAjusteTemp), "%.1f", ajusteTemp);
+  snprintf(campoAjusteUmid, sizeof(campoAjusteUmid), "%.1f", ajusteUmid);
+  paramAjusteTemp = new WiFiManagerParameter("ajtemp", "Ajuste da temperatura (&deg;C)", campoAjusteTemp, 6,
+                                             "type='number' step='0.1' min='-10' max='10' inputmode='decimal'");
+  paramAjusteUmid = new WiFiManagerParameter("ajumid", "Ajuste da umidade (%)", campoAjusteUmid, 6,
+                                             "type='number' step='0.1' min='-30' max='30' inputmode='decimal'");
 
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   wm.setTitle("Chocadeira Inteligente");
   wm.addParameter(infoPortal);
-  std::vector<const char*> menu = {"wifi"};
+  wm.addParameter(leituraPortal);
+  wm.addParameter(paramAjusteTemp);
+  wm.addParameter(paramAjusteUmid);
+  wm.setParamsPage(true);  // ajuste em página própria: não precisa digitar a senha do Wi-Fi de novo
+  wm.setCustomMenuHTML("<form action='/param' method='get'><button>Ajustar sensores</button></form><br/>");
+  std::vector<const char*> menu = {"wifi", "custom"};
   wm.setMenu(menu);
+  wm.setSaveParamsCallback(salvarAjusteDoCelular);
   wm.setConfigPortalBlocking(false);
   wm.setConnectTimeout(20);
   wm.setSaveConfigCallback([]() { Serial.println("Wi-Fi configurado pelo celular e salvo."); });
@@ -363,6 +495,7 @@ void setup() {
   dht.begin();
 
   Serial.printf("\nIniciando chocadeira (firmware %s, dispositivo %s)...\n", FW_VERSION, DEVICE_KEY);
+  carregarAjuste();
 
   snprintf(topicTelemetry, sizeof(topicTelemetry), "chocadeira/v1/%s/telemetry", DEVICE_KEY);
   snprintf(topicStatus, sizeof(topicStatus), "chocadeira/v1/%s/status", DEVICE_KEY);

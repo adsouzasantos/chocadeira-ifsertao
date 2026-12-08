@@ -147,10 +147,38 @@ export interface SharedIncubator {
     AlarmSettings,
     "temp_min_c" | "temp_max_c" | "humidity_min_pct" | "humidity_max_pct" | "water_min_pct" | "offline_timeout_s"
   > | null;
+  batch: Pick<Batch, "species" | "label" | "started_on" | "egg_count"> | null;
   alarms: Array<
     Pick<
       Alarm,
       "id" | "type" | "severity" | "message" | "trigger_value" | "threshold" | "peak_value" | "started_at" | "acknowledged_at"
     >
   >;
+}
+
+export type BatchStatus = "active" | "finished" | "cancelled";
+
+/** Ninhada: uma incubação, do dia em que os ovos entram até o resultado. */
+export interface Batch {
+  id: string;
+  organization_id: string;
+  incubator_id: string;
+  species: string;
+  label: string | null;
+  /** Dia 0 (AAAA-MM-DD) */
+  started_on: string;
+  egg_count: number;
+  status: BatchStatus;
+  hatched_count: number | null;
+  infertile_count: number | null;
+  notes: string | null;
+  finished_on: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BatchCheck {
+  day: number;
+  task_key: string;
+  done_at: string;
 }
